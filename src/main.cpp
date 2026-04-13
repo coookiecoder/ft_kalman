@@ -20,8 +20,6 @@ std::string callback(const std::string& message) {
     if (message == "MSG_START")
         return "";
 
-    std::cout << "message : " << message << std::endl;
-
     if (size_t pos = message.find("TRUE POSITION"); pos != std::string::npos) {
         std::stringstream ss(message.substr(pos + 13));
         ss >> position.x >> position.y >> position.z;
@@ -35,7 +33,7 @@ std::string callback(const std::string& message) {
         std::stringstream ss(message.substr(pos + 9));
         ss >> direction.x >> direction.y >> direction.z;
     } else {
-        // std::cout << "Unknown message : " << message << std::endl;
+        std::cout << "Unknown message : " << message << std::endl;
     }
 
     return "";
