@@ -37,8 +37,8 @@ public:
             P(i * 3 + 2, i * 3 + 2) = Pacl;
         }
 
-        R_acceleration = Eigen::Matrix3d::Identity() * 0.01;
-        R_position = Eigen::Matrix3d::Identity() * 0.1;
+        R_acceleration = Eigen::Matrix3d::Identity() * 1e-6;
+        R_position = Eigen::Matrix3d::Identity() * 1e-2;
         R_velocity = Eigen::Matrix3d::Identity() * 1.0;
 
         H_position.setZero();
@@ -91,3 +91,15 @@ public:
         P = temp * P * temp.transpose() + K * R * K.transpose();
     }
 };
+
+inline Eigen::Vector3d eulerToForwardVector(const Eigen::Vector3d& e) {
+    const double roll  = e.x();
+    const double pitch = e.y();
+    const double yaw   = e.z();
+
+    Eigen::AngleAxisd Rz(yaw,   Eigen::Vector3d::UnitZ());
+    Eigen::AngleAxisd Ry(pitch, Eigen::Vector3d::UnitY());
+    Eigen::AngleAxisd Rx(roll,  Eigen::Vector3d::UnitX());
+    Eigen::Matrix3d R = (Rz * Ry * Rx).toRotationMatrix();
+    return R * Eigen::Vector3d::UnitX();
+}

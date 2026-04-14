@@ -7,6 +7,8 @@
 #include "KalmanFilter3D.hpp"
 
 Eigen::Vector3d position;
+Eigen::Vector3d gps_position;
+bool has_gps = false;
 double speed;
 Eigen::Vector3d acceleration;
 Eigen::Vector3d direction;
@@ -21,12 +23,18 @@ std::string callback(const std::string& message) {
     } else if (pos = message.find("SPEED"); pos != std::string::npos) {
         std::stringstream ss(message.substr(pos + 5));
         ss >> speed;
+        speed = speed / 3.6;
     } else if (pos = message.find("ACCELERATION"); pos != std::string::npos) {
         std::stringstream ss(message.substr(pos + 12));
         ss >> acceleration.x() >> acceleration.y() >> acceleration.z();
     } else if (pos = message.find("DIRECTION"); pos != std::string::npos) {
         std::stringstream ss(message.substr(pos + 9));
         ss >> direction.x() >> direction.y() >> direction.z();
+    } else if (pos = message.find("POSITION"); pos != std::string::npos) {
+        std::cout << "GPS : " << message << std::endl;
+        std::stringstream ss(message.substr(pos + 8));
+        ss >> gps_position.x() >> gps_position.y() >> gps_position.z();
+        has_gps = true;
     } else {
         std::cout << "Unknown message : " << message << std::endl;
     }
@@ -40,14 +48,8 @@ std::string compute(const std::string& message) {
 
     // std::cout << "Computing step " << step << std::endl;
 
-    direction.normalize();
-
     if (step == 0) {
-        Eigen::Vector3d vel = direction * speed;
-
-        std::cout << "Init vel: " << vel.transpose() << std::endl;
-        std::cout << "Init acc: " << acceleration.transpose() << std::endl;
-        std::cout << "Init pos: " << position.transpose() << std::endl;
+        Eigen::Vector3d vel = eulerToForwardVector(direction) * speed;
 
         // X axis
         kf.x(0) = position.x();
@@ -69,6 +71,11 @@ std::string compute(const std::string& message) {
 
     kf.update(kf.H_acceleration, kf.R_acceleration, acceleration);
 
+    if (has_gps) {
+        kf.update(kf.H_position, kf.R_position, gps_position);
+        has_gps = false;
+    }
+
     step++;
 
     const double filteredX = kf.x(0);
@@ -76,10 +83,15 @@ std::string compute(const std::string& message) {
     const double filteredZ = kf.x(6);
 
     std::string result = std::to_string(filteredX) + " " + std::to_string(filteredY) + " " + std::to_string(filteredZ);
-    std::cout << "result : " << result << std::endl;
-    std::cout << "initial: " << position.x() << " " << position.y() << " " << position.z() << std::endl;
 
     return result;
+}
+
+bool run = true;
+
+std::string stop(const std::string& message) {
+    run = false;
+    return "";
 }
 
 int main(const int argc, const char ** argv) {
@@ -97,13 +109,16 @@ int main(const int argc, const char ** argv) {
 
     client.map_default(callback);
     client.map_response("MSG_END", compute);
+    client.map_response("GOODBYE.", stop);
 
     client.start();
 
     client.send("READY");
 
-    while (true) {
+    while (run) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
+
+    client.stop();
     return 0;
 }
