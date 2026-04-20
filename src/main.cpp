@@ -8,6 +8,7 @@
 #include <iostream>
 #include <optional>
 #include <sstream>
+#include <mutex>
 
 #include "KalmanFilter3D.hpp"
 
@@ -22,6 +23,7 @@ bool display = false;
 std::vector<Vector3> trajectory;
 constexpr size_t maxTrajectoryPoints = 100000;
 constexpr float scale = 100.0f;
+std::mutex mutex;
 
 std::string callback(const std::string& message) {
     if (message == "MSG_START")
@@ -102,6 +104,8 @@ std::string compute(const std::string& message) {
 
     if (display) {
         const Vector3 currentPos = {static_cast<float>(filteredX) / scale, static_cast<float>(filteredZ) / scale, static_cast<float>(filteredY) / scale};
+
+	std::lock_gard lock(mutex);
         trajectory.push_back(currentPos);
 
         if (trajectory.size() > maxTrajectoryPoints) {
@@ -177,9 +181,12 @@ int main(const int argc, const char ** argv) {
             // Draw a grid centered near the current position so it's visible
             DrawGrid(1000, 5.0f);
 
-            if (trajectory.size() > 1) {
-                for (size_t i = 0; i < trajectory.size() - 1; i++) {
-                    DrawLine3D(trajectory[i], trajectory[i + 1], LIME); // Draw line segment in Lime color
+            {
+                std::lock_gard lock(mutex);
+                if (trajectory.size() > 1) {
+                    for (size_t i = 0; i < trajectory.size() - 1; i++) {
+                        DrawLine3D(trajectory[i], trajectory[i + 1], LIME); // Draw line segment in Lime color
+                    }
                 }
             }
 
