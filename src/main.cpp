@@ -105,7 +105,7 @@ std::string compute(const std::string& message) {
     if (display) {
         const Vector3 currentPos = {static_cast<float>(filteredX) / scale, static_cast<float>(filteredZ) / scale, static_cast<float>(filteredY) / scale};
 
-	std::lock_gard lock(mutex);
+	std::lock_guard lock(mutex);
         trajectory.push_back(currentPos);
 
         if (trajectory.size() > maxTrajectoryPoints) {
@@ -182,7 +182,7 @@ int main(const int argc, const char ** argv) {
             DrawGrid(1000, 5.0f);
 
             {
-                std::lock_gard lock(mutex);
+                std::lock_guard lock(mutex);
                 if (trajectory.size() > 1) {
                     for (size_t i = 0; i < trajectory.size() - 1; i++) {
                         DrawLine3D(trajectory[i], trajectory[i + 1], LIME); // Draw line segment in Lime color
