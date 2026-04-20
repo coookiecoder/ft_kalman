@@ -86,7 +86,7 @@ public:
 
         x = x + K * (z - H * x);
 
-        // Joseph Form for numerical stability
+        // Joseph Form for numerical stability instead of P = (I − K * H) * P
         Eigen::Matrix<double, 9, 9> temp = I - K * H;
         P = temp * P * temp.transpose() + K * R * K.transpose();
     }

@@ -12,6 +12,7 @@ bool has_gps = false;
 double speed;
 Eigen::Vector3d acceleration;
 Eigen::Vector3d direction;
+bool fast = false;
 
 std::string callback(const std::string& message) {
     if (message == "MSG_START")
@@ -31,7 +32,8 @@ std::string callback(const std::string& message) {
         std::stringstream ss(message.substr(pos + 9));
         ss >> direction.x() >> direction.y() >> direction.z();
     } else if (pos = message.find("POSITION"); pos != std::string::npos) {
-        std::cout << "GPS : " << message << std::endl;
+        if (fast == false)
+            std::cout << "GPS : " << message;
         std::stringstream ss(message.substr(pos + 8));
         ss >> gps_position.x() >> gps_position.y() >> gps_position.z();
         has_gps = true;
@@ -46,7 +48,8 @@ std::string compute(const std::string& message) {
     static int step = 0;
     static KalmanFilter3D kf;
 
-    // std::cout << "Computing step " << step << std::endl;
+    if (step == 540000)
+        std::cout << "90 minute mandatory part done" << std::endl;
 
     if (step == 0) {
         Eigen::Vector3d vel = eulerToForwardVector(direction) * speed;
@@ -101,6 +104,7 @@ int main(const int argc, const char ** argv) {
     cookie::ArgumentParser parser;
     parser.add_optional_string("--ip", ip);
     parser.add_optional_int("--port", port);
+    parser.add_optional_bool("--fast", fast);
 
     parser.parse(argc, argv);
 
