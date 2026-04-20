@@ -1,7 +1,12 @@
 #include <parser/ArgumentParser.hpp>
 #include <client/udp.hpp>
 
+#define RL_CULL_DISTANCE_FAR 100000.0
+
+#include <raylib.h>
+
 #include <iostream>
+#include <optional>
 #include <sstream>
 
 #include "KalmanFilter3D.hpp"
@@ -13,6 +18,10 @@ double speed;
 Eigen::Vector3d acceleration;
 Eigen::Vector3d direction;
 bool fast = false;
+bool display = false;
+std::vector<Vector3> trajectory;
+constexpr size_t maxTrajectoryPoints = 100000;
+constexpr float scale = 100.0f;
 
 std::string callback(const std::string& message) {
     if (message == "MSG_START")
@@ -43,6 +52,10 @@ std::string callback(const std::string& message) {
 
     return "";
 }
+
+double filteredX = 0.0;
+double filteredY = 0.0;
+double filteredZ = 0.0;
 
 std::string compute(const std::string& message) {
     static int step = 0;
@@ -81,11 +94,20 @@ std::string compute(const std::string& message) {
 
     step++;
 
-    const double filteredX = kf.x(0);
-    const double filteredY = kf.x(3);
-    const double filteredZ = kf.x(6);
+    filteredX = kf.x(0);
+    filteredY = kf.x(3);
+    filteredZ = kf.x(6);
 
     std::string result = std::to_string(filteredX) + " " + std::to_string(filteredY) + " " + std::to_string(filteredZ);
+
+    if (display) {
+        const Vector3 currentPos = {static_cast<float>(filteredX) / scale, static_cast<float>(filteredZ) / scale, static_cast<float>(filteredY) / scale};
+        trajectory.push_back(currentPos);
+
+        if (trajectory.size() > maxTrajectoryPoints) {
+            trajectory.erase(trajectory.begin());
+        }
+    }
 
     return result;
 }
@@ -105,8 +127,26 @@ int main(const int argc, const char ** argv) {
     parser.add_optional_string("--ip", ip);
     parser.add_optional_int("--port", port);
     parser.add_optional_bool("--fast", fast);
+    parser.add_optional_bool("--display", display);
 
     parser.parse(argc, argv);
+
+    std::optional<Camera3D> camera;
+
+    if (display) {
+        std::cout << "Display mode enabled" << std::endl;
+        InitWindow(800, 450, "Raylib 3D Test");
+
+        camera.emplace();
+        camera->position = (Vector3){ 10.0f, 10.0f, 10.0f };
+        camera->target = (Vector3){ 0.0f, 0.0f, 0.0f };
+        camera->up = (Vector3){ 0.0f, 1.0f, 0.0f };
+        camera->fovy = 45.0f;
+        camera->projection = CAMERA_PERSPECTIVE;
+
+
+        SetTargetFPS(60);
+    }
 
     std::cout << "starting listening on ip : " << ip << " and port : " << port << std::endl;
     cookie::client::udp client(ip.c_str(), port);
@@ -119,9 +159,46 @@ int main(const int argc, const char ** argv) {
 
     client.send("READY");
 
-    while (run) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    while (run && (!display || !WindowShouldClose())) {
+        if (display) {
+            const Vector3 kfPos = { static_cast<float>(filteredX) / scale, static_cast<float>(filteredZ) / scale, static_cast<float>(filteredY) / scale };
+            const Vector3 camPos = { static_cast<float>(filteredX) / scale + 50.0f, static_cast<float>(filteredZ) / scale + 50.0f, static_cast<float>(filteredY) / scale + 50.0f };
+
+            // Make the camera follow the filtered point
+            camera->target = kfPos;
+            camera->position = camPos;
+            // UpdateCamera(&(*camera), CAMERA_THIRD_PERSON);
+
+            BeginDrawing();
+            ClearBackground(BLACK);
+
+            BeginMode3D(*camera);
+
+            // Draw a grid centered near the current position so it's visible
+            DrawGrid(1000, 5.0f);
+
+            if (trajectory.size() > 1) {
+                for (size_t i = 0; i < trajectory.size() - 1; i++) {
+                    DrawLine3D(trajectory[i], trajectory[i + 1], LIME); // Draw line segment in Lime color
+                }
+            }
+
+            DrawSphere(kfPos, 1.0f, BLUE);     // Kalman Filtered
+
+            EndMode3D();
+
+            // Status Text
+            DrawRectangle(10, 10, 350, 90, Fade(SKYBLUE, 0.5f));
+            DrawText(TextFormat("KF X: %.2f", filteredX), 20, 20, 20, WHITE);
+            DrawText(TextFormat("KF Y: %.2f", filteredY), 20, 45, 20, WHITE);
+            DrawText(TextFormat("KF Z: %.2f", filteredZ), 20, 70, 20, WHITE);
+
+            EndDrawing();
+        }
     }
+
+    if (display)
+        CloseWindow();
 
     client.stop();
     return 0;
